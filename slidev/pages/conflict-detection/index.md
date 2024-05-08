@@ -15,7 +15,20 @@
 
 </div>
 
-<<< ./snippet/routing_index.go.snippet go {1|21-25}{maxHeight: '210px'}
+```go {1-5}{maxHeight: '210px'}
+    // Our simple indexing scheme doesn't try to prune multi patterns; assume
+    // any of them can match the argument.
+    if err := apply(idx.multis); err != nil {
+    	return err
+    }
+    if pat.lastSegment().s == "/" {
+    	// All paths that a dollar pattern matches end in a slash; no paths that
+    	// an ordinary pattern matches do. So only other dollar or multi
+    	// patterns can conflict with a dollar pattern. Furthermore, conflicting
+    	// dollar patterns must have the {$} in the same position.
+    	return apply(idx.segments[routingIndexKey{s: "/", pos: len(pat.segments) - 1}])
+    }
+```
 
 <div text-2xs>
 
@@ -25,7 +38,7 @@ cf. https://github.com/golang/go/blob/go1.22.1/src/net/http/routing_index.go#L57
 </div>
 
 <div h-full overflow-hidden>
-<img alt="index" src="https://lh3.googleusercontent.com/d/1L3oTlzCvLG2egZIye_iPbtSAzR5erplW" mx-auto object-contain h-full w-full />
+<img alt="index" src="/img/index1.png" mx-auto object-contain h-full w-full />
 </div>
 
 </div>
@@ -50,7 +63,20 @@ cf. https://github.com/golang/go/blob/go1.22.1/src/net/http/routing_index.go#L57
 
 </div>
 
-<<< ./snippet/routing_index.go.snippet go {21-25|26-32}{maxHeight: '210px'}
+```go {1-7}{maxHeight: '210px'}
+    if pat.lastSegment().s == "/" {
+    	// All paths that a dollar pattern matches end in a slash; no paths that
+    	// an ordinary pattern matches do. So only other dollar or multi
+    	// patterns can conflict with a dollar pattern. Furthermore, conflicting
+    	// dollar patterns must have the {$} in the same position.
+    	return apply(idx.segments[routingIndexKey{s: "/", pos: len(pat.segments) - 1}])
+    }
+    // For ordinary and multi patterns, the only conflicts can be with a multi,
+    // or a pattern that has the same literal or a wildcard at some literal
+    // position.
+    // We could intersect all the possible matches at each position, but we
+    // do something simpler: we find the position with the fewest patterns.
+```
 
 <div text-2xs>
 
@@ -60,7 +86,7 @@ cf. https://github.com/golang/go/blob/go1.22.1/src/net/http/routing_index.go#L57
 </div>
 
 <div h-full overflow-hidden>
-<img alt="index" src="https://lh3.googleusercontent.com/d/1lYs-OPbku75vk9fkryvPn91JmFT0NCSb" mx-auto object-contain h-full w-full />
+<img alt="index" src="/img/index2.png" mx-auto object-contain h-full w-full />
 </div>
 
 </div>
@@ -92,7 +118,36 @@ cf. https://github.com/golang/go/blob/go1.22.1/src/net/http/routing_index.go#L57
 
 </div>
 
-<<< ./snippet/routing_index.go.snippet go {26-32|38-60}{maxHeight: '210px'}
+```go {all}{maxHeight: '210px'}
+    // For ordinary and multi patterns, the only conflicts can be with a multi,
+    // or a pattern that has the same literal or a wildcard at some literal
+    // position.
+    // We could intersect all the possible matches at each position, but we
+    // do something simpler: we find the position with the fewest patterns.
+    var lmin, wmin []*pattern
+    min := math.MaxInt
+    hasLit := false
+    for i, seg := range pat.segments {
+    	if seg.multi {
+    		break
+    	}
+    	if !seg.wild {
+    		hasLit = true
+    		lpats := idx.segments[routingIndexKey{s: seg.s, pos: i}]
+    		wpats := idx.segments[routingIndexKey{s: "", pos: i}]
+    		if sum := len(lpats) + len(wpats); sum < min {
+    			lmin = lpats
+    			wmin = wpats
+    			min = sum
+    		}
+    	}
+    }
+    if hasLit {
+    	apply(lmin)
+    	apply(wmin)
+    	return err
+    }
+```
 
 <div text-2xs>
 
@@ -102,7 +157,7 @@ cf. https://github.com/golang/go/blob/go1.22.1/src/net/http/routing_index.go#L57
 </div>
 
 <div h-full overflow-hidden>
-<img alt="index" src="https://lh3.googleusercontent.com/d/1qxLdcSdIlVYkAW9bzVz916pmYyWLnQ2p" mx-auto object-contain h-full w-full />
+<img alt="index" src="/img/index3.png" mx-auto object-contain h-full w-full />
 </div>
 
 </div>
@@ -128,7 +183,14 @@ cf. https://github.com/golang/go/blob/go1.22.1/src/net/http/routing_index.go#L57
 
 </div>
 
-<<< ./snippet/routing_index.go.snippet go {38-60|62-66}{maxHeight: '210px'}
+```go {1-5}{maxHeight: '210px'}
+    // This pattern is all wildcards.
+    // Check it against everything.
+    for _, pats := range idx.segments {
+    	apply(pats)
+    }
+    return err
+```
 
 <div text-2xs>
 
@@ -138,7 +200,7 @@ cf. https://github.com/golang/go/blob/go1.22.1/src/net/http/routing_index.go#L57
 </div>
 
 <div h-full overflow-hidden>
-<img alt="index" src="https://lh3.googleusercontent.com/d/1N2vfcEYAuuNSH0fPmNzWh9EjlvALU6P9" mx-auto object-contain h-full w-full />
+<img alt="index" src="/img/index4.png" mx-auto object-contain h-full w-full />
 </div>
 
 </div>
